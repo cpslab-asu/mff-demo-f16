@@ -13,11 +13,12 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "aerobench",
-    "numpy >=2.0",
-    "matplotlib >=3.11",
-    "pandas >=3.0",
-    "psy-taliro >= 3.2",
+    "numpy>=2.0",
+    "matplotlib>=3.11",
+    "pandas>=3.0",
+    "psy-taliro>=3.2",
     "scikit-learn>=1.10.0",
+    "sympy>=1.14.0",
 ]
 
 [project.scripts]

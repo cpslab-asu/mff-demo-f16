@@ -1,19 +1,21 @@
 from collections.abc import Iterable
 from enum import IntEnum
 from logging import getLogger
-from math import ceil
-from typing import Any, Protocol, Self, override
+from math import ceil, floor
+from typing import Any, Literal, Protocol, Self, override
 
 from attrs import define, field, frozen
-from numpy import array, cov, float64, int32, vstack
+from numpy import array, cov, float64, vstack
 from numpy import random as rand
 from numpy.typing import NDArray
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from staliro import optimizers
 from staliro.signals import Interval
+from sympy import Eq, Symbol, solveset
 
 type Rng = rand.Generator
+type Allocation = Literal["uniform", "linear", "geometric"]
 
 _logger = getLogger(__name__)
 
@@ -30,6 +32,18 @@ class Sample[T](optimizers.Sample):
 
     task: T
     type: Type
+
+    @classmethod
+    def uniform(cls, values: optimizers.SampleLike, task: T) -> Self:
+        """Construct a sample with the given values and tasks with type set to uniform."""
+
+        return cls(values, task, Sample.Type.UNIFORM)
+
+    @classmethod
+    def normal(cls, values: optimizers.SampleLike, task: T) -> Self:
+        """Construct a sample with the given values and task with type set to normal."""
+
+        return cls(values, task, Sample.Type.NORMAL)
 
 
 type ObjFunc[T] = optimizers.ObjFunc[float, Sample[T]]
@@ -67,7 +81,7 @@ class Result[T]:
     iterations: list[Iteration[T]] = field()
 
 
-def cluster(rng: Rng, samples: Iterable[Sample[Any]]) -> list[Centroid]:
+def cluster(rng: Rng, samples: Iterable[Sample[Any]], *, max_clusters: int = 10) -> list[Centroid]:
     samples = list(samples)
 
     if len(samples) == 0:
@@ -76,18 +90,17 @@ def cluster(rng: Rng, samples: Iterable[Sample[Any]]) -> list[Centroid]:
     x = array([s.values for s in samples])
     scores = []
 
-    for n_clusters in range(2, 11):
+    for n_clusters in range(2, max_clusters + 1):
         seed = rng.integers(0, 2**32 - 1).item()
         clusterer = KMeans(n_clusters=n_clusters, random_state=seed)
-        labels: NDArray[int32] = clusterer.fit_predict(x)
-        silhouette_avg: float = silhouette_score(x, labels)
+        labels = clusterer.fit_predict(x)
+        silhouette_avg = float(silhouette_score(x, labels))
         scores.append((n_clusters, labels, silhouette_avg))
 
     n_clusters, labels, _ = max(scores, key=lambda s: s[2])
     clusters = [x[labels == n] for n in range(n_clusters)]
 
     return [Centroid.from_cluster(c) for c in clusters]
-
 
 
 def uniform(rng: rand.Generator, intervals: Iterable[Interval], *, n: int) -> NDArray[float64]:
@@ -100,47 +113,116 @@ def normal(rng: rand.Generator, clusters: Iterable[Centroid], *, n: int) -> NDAr
         return array([])
 
     clusters = list(clusters)
-    choices: list[Centroid] = [clusters[idx] for idx in rng.choice(len(clusters), n, replace=True)]
 
-    return vstack([
-        rng.normal(cluster.means, cluster.variances, size=n) for cluster in choices
-    ])
+    # TODO: maybe bias the selection
+    # Option 1: Give more weight to clusters with more negative means
+    # Option 2: Weight by cluster density (exploration/exploitation)
+    choices: list[Centroid] = [clusters[idx] for idx in rng.choice(len(clusters), n, replace=True)]
+    samples = [rng.normal(cluster.means, cluster.variances) for cluster in choices]
+
+    return vstack(samples)
+
+
+def _allocate_uniform(budget: int, groups: int) -> list[int]:
+    if budget % groups != 0:
+        _logger.warning("Budget %d is not uniformly divisible amongst tasks %d", budget, groups)
+
+    return [budget // groups] * groups
+
+
+def _allocate_linear(budget: int, groups: int) -> list[int]:
+    x = sum(range(1, groups + 1))
+
+    if budget % x != 0:
+        _logger.warning("Budget %d is not linearly divisible amongst tasks %d", budget, groups)
+
+    y = budget / x
+    return [floor((groups - i) * y) for i in range(groups)]
+
+
+def _solve_ratio(budget: int, groups: int) -> float:
+    r = Symbol("r")
+    m = groups + 1
+    eq = Eq(((r - r**m) / (1 - r)), budget)
+    solutions = solveset(eq, r)
+
+    for solution in solutions:
+        print("Solution:", solution)
+        try:
+            value = float(solution)
+        except TypeError:
+            value = complex(solution)
+
+        if isinstance(value, float) and value > 0:
+            return value
+
+    raise RuntimeError("Could not find positive solution")
+
+
+def _allocate_geometric(budget: int, groups: int) -> list[int]:
+    ratio = _solve_ratio(budget, groups)
+    return [floor(ratio**(groups - i)) for i in range(groups)]
+
+
+def allocate_budget(budget: int, groups: int, method: Allocation) -> list[int]:
+    match method:
+        case "uniform":
+            return _allocate_uniform(budget, groups)
+        case "linear":
+            return _allocate_linear(budget, groups)
+        case "geometric":
+            return _allocate_geometric(budget, groups)
+        case _:
+            raise ValueError(f"Unknown allocation method {method}")
 
 
 class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
-    def __init__(self, tasks: Iterable[T], *, n_initial: int = 100, budget: int = 100):
+    def __init__(
+        self,
+        tasks: Iterable[T],
+        *,
+        n_initial: int = 100,
+        budget: int = 100,
+        budget_allocation: Allocation = "uniform",
+        sample_ratio: float = 0.5,
+        max_clusters: int = 10,
+    ):
         self.tasks = set(tasks)
         self.n_initial = n_initial
-        self.budgets = len(self.tasks)
+        self.budgets = allocate_budget(budget, len(self.tasks), budget_allocation)
+        self.sample_ratio = sample_ratio
+        self.max_clusters = max_clusters
 
     @override
     def optimize(self, func: ObjFunc[T], params: optimizers.Optimizer.Params) -> Result[T]:
         rng = rand.default_rng(params.seed)
-        ordered_tasks = enumerate(sorted(self.tasks))
-        _, task = next(ordered_tasks)  # Lowest fidelity task
+        ordered_tasks = sorted(self.tasks)
+        task = ordered_tasks.pop(0)  # Lowest fidelity task
         values = uniform(rng, params.input_bounds, n=self.n_initial)
-        samples = [Sample(row, task, Sample.Type.UNIFORM) for row in values]
+        samples = [Sample.uniform(row, task) for row in values]
         costs = func.eval_samples(samples)
         falsifications = (s for s, c in zip(samples, costs, strict=True) if c < 0)
-        iters = [Iteration(samples, costs, cluster(rng, falsifications))]
+        centroids = cluster(rng, falsifications, max_clusters=self.max_clusters)
+        iters = [Iteration(samples, costs, centroids)]
 
-        for i, task in ordered_tasks:
+        for task_budget, task in zip(self.budgets, ordered_tasks, strict=True):
             prev = iters[-1]
-            n_samples = i
-            n_normal = ceil(n_samples / 2) if len(prev.clusters) > 0 else 0
-            n_uniform = n_samples - n_normal
 
+            normal_budget = ceil(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
             samples_normal = [
-                Sample(s, task, Sample.Type.NORMAL) for s in normal(rng, prev.clusters, n=n_normal)
+                Sample.normal(s, task) for s in normal(rng, prev.clusters, n=normal_budget)
             ]
+
+            uniform_budget = task_budget - normal_budget
             samples_uniform = [
-                Sample(s, task, Sample.Type.UNIFORM)
-                for s in uniform(rng, params.input_bounds, n=n_uniform)
+                Sample.uniform(s, task) for s in uniform(rng, params.input_bounds, n=uniform_budget)
             ]
+
             samples = [*samples_normal, *samples_uniform]
             costs = func.eval_samples(samples)
             falsifications = (s for s, c in zip(samples, costs, strict=True) if c < 0)
+            centroids = cluster(rng, falsifications, max_clusters=self.max_clusters)
 
-            iters.append(Iteration(samples, costs, cluster(rng, falsifications)))
+            iters.append(Iteration(samples, costs, centroids))
 
         return Result(iters)
