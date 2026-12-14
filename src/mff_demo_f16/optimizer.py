@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from enum import IntEnum
 from logging import getLogger
-from math import ceil, floor
+from math import floor
 from typing import Any, Literal, Protocol, Self, cast, override
 
 from attrs import define, field, frozen
@@ -190,9 +190,16 @@ class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
     ):
         self.tasks = set(tasks)
         self.n_initial = n_initial
-        self.budgets = allocate_budget(budget, len(self.tasks), budget_allocation)
         self.sample_ratio = sample_ratio
         self.max_clusters = max_clusters
+
+        # 1 fewer tasks since the lowest-fidelity task is used for initial sampling
+        self.budgets = allocate_budget(budget, len(self.tasks) - 1, budget_allocation)
+
+        _logger.info("Initialized optimizer with %d tasks", len(self.tasks))
+        _logger.info(
+            "Task sample budgets: [%d, %s]", n_initial, ", ".join(str(b) for b in self.budgets)
+        )
 
     @override
     def optimize(self, func: ObjFunc[T], params: optimizers.Optimizer.Params) -> Result[T]:
@@ -209,17 +216,17 @@ class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
         for task_budget, task in zip(self.budgets, ordered_tasks, strict=True):
             prev = iters[-1]
 
-            normal_budget = ceil(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
-            samples_normal = [
-                Sample.normal(s, task) for s in normal(rng, prev.clusters, n=normal_budget)
-            ]
-
-            uniform_budget = task_budget - normal_budget
+            uniform_budget = floor(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
             samples_uniform = [
                 Sample.uniform(s, task) for s in uniform(rng, params.input_bounds, n=uniform_budget)
             ]
 
-            samples = [*samples_normal, *samples_uniform]
+            normal_budget = task_budget - uniform_budget
+            samples_normal = [
+                Sample.normal(s, task) for s in normal(rng, prev.clusters, n=normal_budget)
+            ]
+
+            samples = [*samples_uniform, *samples_normal]
             costs = func.eval_samples(samples)
             falsifications = (s for s, c in zip(samples, costs, strict=True) if c < 0)
             centroids = cluster(rng, falsifications, max_clusters=self.max_clusters)
