@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from enum import IntEnum
 from logging import getLogger
 from math import ceil, floor
-from typing import Any, Literal, Protocol, Self, override
+from typing import Any, Literal, Protocol, Self, cast, override
 
 from attrs import define, field, frozen
 from numpy import array, cov, float64, vstack
@@ -12,7 +12,8 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from staliro import optimizers
 from staliro.signals import Interval
-from sympy import Eq, Symbol, solveset
+from sympy import Eq, Expr, Symbol, solveset
+from sympy.sets import FiniteSet
 
 type Rng = rand.Generator
 type Allocation = Literal["uniform", "linear", "geometric"]
@@ -143,11 +144,11 @@ def _allocate_linear(budget: int, groups: int) -> list[int]:
 def _solve_ratio(budget: int, groups: int) -> float:
     r = Symbol("r")
     m = groups + 1
-    eq = Eq(((r - r**m) / (1 - r)), budget)
-    solutions = solveset(eq, r)
+    eq = Eq((r - r ** m) / (1 - r), budget)  # pyrefly: ignore[unsupported-operation]
+    solution_set = cast(FiniteSet, solveset(eq, r))
+    solutions = cast(list[Expr], list(solution_set))
 
     for solution in solutions:
-        print("Solution:", solution)
         try:
             value = float(solution)
         except TypeError:
