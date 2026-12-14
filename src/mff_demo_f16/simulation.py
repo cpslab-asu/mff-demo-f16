@@ -161,5 +161,5 @@ def run(cfg: Configuration, phi: float, theta: float, psi: float) -> pd.DataFram
 def configurations():
     """Set of all simulation configurations."""
 
-    for tstep, backend, integrator in itertools.product(TIME_STEPS, Dynamics, Integrator):
-        yield Configuration(tstep, backend, integrator)
+    for tstep, backend in itertools.product(TIME_STEPS, Dynamics):
+        yield Configuration(tstep, backend, Integrator.RK45)
