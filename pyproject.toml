@@ -21,6 +21,11 @@ dependencies = [
     "sympy>=1.14.0",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest >= 9.0",
+]
+
 [project.scripts]
 mff-demo-f16 = "mff_demo_f16.__main__:main"
 
@@ -31,6 +36,7 @@ aerobench = { git = "https://github.com/cpslab-asu/aerobenchvvpython" }
 preset = "strict"
 project-includes = [
     "src/**/*.py*",
+    "tests/*.py",
 ]
 
 [tool.ty.rules]
