@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from enum import IntEnum
 from logging import getLogger
-from math import floor
+from math import ceil, floor
 from typing import Any, Literal, Protocol, Self, cast, override
 
 from attrs import define, field, frozen
@@ -218,15 +218,14 @@ class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
 
         for task_budget, task in zip(self.budgets, ordered_tasks, strict=True):
             prev = iters[-1]
-
-            uniform_budget = floor(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
-            samples_uniform = [
-                Sample.uniform(s, task) for s in uniform(rng, params.input_bounds, n=uniform_budget)
-            ]
-
-            normal_budget = task_budget - uniform_budget
+            normal_budget = ceil(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
             samples_normal = [
                 Sample.normal(s, task) for s in normal(rng, prev.clusters, n=normal_budget)
+            ]
+
+            uniform_budget = task_budget - normal_budget
+            samples_uniform = [
+                Sample.uniform(s, task) for s in uniform(rng, params.input_bounds, n=uniform_budget)
             ]
 
             samples = [*samples_uniform, *samples_normal]
