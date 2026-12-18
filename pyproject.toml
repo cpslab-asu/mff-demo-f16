@@ -19,6 +19,7 @@ dependencies = [
     "psy-taliro>=3.2",
     "scikit-learn>=1.10.0",
     "sympy>=1.14.0",
+    "rich>=15.0.0",
 ]
 
 [dependency-groups]
