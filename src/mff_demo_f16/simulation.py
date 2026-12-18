@@ -90,14 +90,14 @@ class Configuration(model.Task, optimizer.Task):
             A Pandas dataframe containing the aircraft state at each given integration step
         """
 
-        df = run(self, system["phi"], system["theta"], system["psi"])
+        df = run(self, system["phi"], system["theta"], system["psi"], system["alt"], system["vt"])
 
         return st.Trace({
             row["time"]: {"alt": row["altitude"]} for _, row in df.iterrows()
         })
 
 
-def run(cfg: Configuration, phi: float, theta: float, psi: float) -> pd.DataFrame:
+def run(cfg: Configuration, phi: float, theta: float, psi: float, alt: float, vt: float) -> pd.DataFrame:
     """Run a F16 GCAS simulation with this configuration.
 
     Args:
@@ -116,8 +116,8 @@ def run(cfg: Configuration, phi: float, theta: float, psi: float) -> pd.DataFram
     beta = 0                # Side slip angle (rad)
 
     # Initial Attitude
-    alt = 2330
-    vt = 540
+    # alt = 2330
+    # vt = 540
 
     # Build Initial Condition Vectors
     # state = [vt, alpha, beta, phi, theta, psi, P, Q, R, pn, pe, h, pow]
