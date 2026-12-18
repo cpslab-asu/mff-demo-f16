@@ -3,6 +3,7 @@ from enum import IntEnum
 from logging import getLogger
 from math import ceil, floor
 from typing import Any, Literal, Protocol, Self, cast, override
+from uuid import UUID, uuid4
 
 from attrs import define, field, frozen
 from numpy import array, cov, eye, float64, vstack
@@ -33,6 +34,7 @@ class Sample[T](optimizers.Sample):
 
     task: T
     type: Type
+    uuid: UUID = field(factory=uuid4, init=False)
 
     @classmethod
     def uniform(cls, values: optimizers.SampleLike, task: T) -> Self:
