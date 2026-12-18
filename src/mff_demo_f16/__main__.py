@@ -12,14 +12,16 @@ from .simulation import configurations
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
-    model = Model(system_vars={"phi", "theta", "psi"})
+    model = Model(system_vars={"phi", "theta", "psi", "alt", "vt"})
     optimizer = Optimizer(tasks=configurations())
     spec = Banquo.parse_stl("always (alt >= 0)")
     options = TestOptions(
         static_inputs={
-            "phi": pi / 4 + array([-pi / 20, pi / 30]),
-            "theta": -pi / 2 * 0.8 + array([0, pi / 20]),
-            "psi": -pi / 4 + array([-pi / 8, pi / 8]),
+            "alt": (1200, 2400),
+            "vt": (500, 700),
+            "phi": pi / 4 + array([-pi / 10, pi / 20]),
+            "theta": -pi / 2 * 0.8 + array([0, pi / 10]),
+            "psi": -pi / 4 + array([-pi / 4, pi / 4]),
         },
     )
     result = staliro(model, spec, optimizer, options)
