@@ -86,6 +86,7 @@ class Result[T]:
 
 def cluster(rng: Rng, samples: Iterable[Sample[Any]], *, max_clusters: int = 10) -> list[Centroid]:
     samples = list(samples)
+    max_clusters = min(len(samples) - 1, max_clusters)  # Ensure that number of clusters < number of samples
 
     if len(samples) == 0:
         return []
