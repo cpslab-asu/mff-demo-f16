@@ -5,7 +5,7 @@ from math import floor
 from typing import Any, Literal, Protocol, Self, cast, override
 
 from attrs import define, field, frozen
-from numpy import array, cov, float64, vstack
+from numpy import array, cov, eye, float64, vstack
 from numpy import random as rand
 from numpy.typing import NDArray
 from sklearn.cluster import KMeans
@@ -64,10 +64,12 @@ class Centroid:
     @classmethod
     def from_cluster(cls, cluster: NDArray[float64]) -> Self:
         assert cluster.ndim == 2
-        return cls(
-            means=cluster.mean(axis=0),
-            variances=cov(cluster, rowvar=False)
-        )
+
+        single_point = cluster.shape[0] == 1
+        means = cluster[0] if single_point else cluster.mean(axis=0)
+        variances = eye(cluster.shape[1]) if single_point else cov(cluster, rowvar=False)
+
+        return cls(means, variances)
 
 
 @define()
