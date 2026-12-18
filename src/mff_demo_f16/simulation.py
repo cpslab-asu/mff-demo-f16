@@ -1,3 +1,4 @@
+import collections.abc
 import enum
 import itertools
 import typing
@@ -158,7 +159,7 @@ def run(cfg: Configuration, phi: float, theta: float, psi: float, alt: float, vt
     })
 
 
-def configurations():
+def configurations() -> collections.abc.Iterable[Configuration]:
     """Set of all simulation configurations."""
 
     for tstep, backend in itertools.product(TIME_STEPS, Dynamics):
