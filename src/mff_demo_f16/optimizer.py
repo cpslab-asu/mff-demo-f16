@@ -124,7 +124,7 @@ def normal(rng: rand.Generator, clusters: Iterable[Centroid], *, n: int) -> NDAr
     # Option 1: Give more weight to clusters with more negative means
     # Option 2: Weight by cluster density (exploration/exploitation)
     choices: list[Centroid] = [clusters[idx] for idx in rng.choice(len(clusters), n, replace=True)]
-    samples = [rng.normal(cluster.means, cluster.variances) for cluster in choices]
+    samples = [rng.multivariate_normal(cluster.means, cluster.variances) for cluster in choices]
 
     return vstack(samples)
 
