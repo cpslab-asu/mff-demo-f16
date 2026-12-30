@@ -34,7 +34,7 @@ def _is_system_dict(d: dict[str, float]) -> typing.TypeGuard[SystemDict]:
     return all(k in _SYSTEM_KEYS and isinstance(d[k], float) for k in d)
 
 
-@attrs.frozen(hash=True)
+@attrs.define()
 class Configuration(model.Task, optimizer.Task):
     """A simulation configuration.
 
@@ -63,7 +63,10 @@ class Configuration(model.Task, optimizer.Task):
 
         return self.sys.integrator < other.sys.integrator
 
-    def simulate(self, sys: dict[str, float], sim: dict[str, float]) -> st.Trace[dict[str, float]]:
+    def __hash__(self) -> int:
+        return hash((self.sys.step_size, self.sys.dynamics, self.sys.integrator))
+
+    def simulate(self, sys: dict[str, float], _sim: dict[str, float]) -> st.Trace[dict[str, float]]:
         """Run a F16 GCAS simulation with this configuration.
 
         Args:
