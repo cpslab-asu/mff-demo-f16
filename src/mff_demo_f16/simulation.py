@@ -83,7 +83,7 @@ class Configuration(model.Task, optimizer.Task):
         df = run(self, sys)
 
         return st.Trace({
-            row["time"]: {"alt": row["altitude"]} for _, row in df.iterrows()
+            row["time"]: {"alt": row["position_altitude"]} for _, row in df.iterrows()
         })
 
     @classmethod
