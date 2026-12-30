@@ -1,4 +1,5 @@
 import collections.abc
+import inspect
 import itertools
 import typing
 
@@ -8,10 +9,27 @@ import f16.simulation as sim
 import numpy as np
 import pandas as pd
 import staliro as st
+import typing_extensions
 
 from . import model, optimizer
 
 TIME_STEPS: typing.Final[frozenset[float]] = frozenset({1 / 30, 1 / 40, 1 / 50, 1 / 60})
+
+
+
+class SystemDict(typing_extensions.TypedDict, closed=True):
+    vt: float
+    alt: float
+    phi: float
+    theta: float
+    psi: float
+
+
+_SYSTEM_KEYS: typing.Final[set[str]] = set(inspect.get_annotations(SystemDict).keys())
+
+
+def _is_system_dict(d: dict[str, float]) -> typing.TypeGuard[SystemDict]:
+    return all(k in _SYSTEM_KEYS and isinstance(d[k], float) for k in d)
 
 
 @attrs.frozen(hash=True)
@@ -54,6 +72,9 @@ class Configuration(model.Task, optimizer.Task):
             A Pandas dataframe containing the aircraft state at each given integration step
         """
 
+        if not _is_system_dict(sys):
+            raise ValueError(f"Invalid system parameters {sys}")
+
         df = run(self, sys)
 
         return st.Trace({
@@ -70,7 +91,7 @@ class Configuration(model.Task, optimizer.Task):
         return cls(sim.ExtendedSimulator(integrator, dynamics, step_size=step_size))
 
 
-def run(cfg: Configuration, system: dict[str, float]) -> pd.DataFrame:
+def run(cfg: Configuration, system: SystemDict) -> pd.DataFrame:
     """Run a F16 GCAS simulation with this configuration.
 
     Args:
