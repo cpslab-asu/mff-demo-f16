@@ -1,6 +1,7 @@
 import logging
 
-from numpy import array, array2string, pi
+import click
+import numpy as np
 from rich.console import Console
 from rich.table import Table
 from staliro import TestOptions, staliro
@@ -11,19 +12,25 @@ from .optimizer import Optimizer
 from .simulation import configurations
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.DEBUG)
+@click.command("mff-demo-rover")
+@click.option("--n-initial", type=int, default=100)
+@click.option("--budget", type=int, default=350)
+@click.option("-v", "--verbose", is_flag=True)
+def main(*, n_initial: int, budget: int, verbose: bool) -> None:
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+    )
 
     model = Model(system_vars={"phi", "theta", "psi", "alt", "vt"})
-    optimizer = Optimizer(tasks=configurations())
+    optimizer = Optimizer(tasks=configurations(), n_initial=n_initial, budget=budget)
     spec = Banquo.parse_stl("always (alt >= 0)")
     options = TestOptions(
         static_inputs={
             "alt": (1200, 2400),
             "vt": (500, 700),
-            "phi": pi / 4 + array([-pi / 10, pi / 20]),
-            "theta": -pi / 2 * 0.8 + array([0, pi / 10]),
-            "psi": -pi / 4 + array([-pi / 4, pi / 4]),
+            "phi": np.pi / 4 + np.array([-np.pi / 10, np.pi / 20]),
+            "theta": -np.pi / 2 * 0.8 + np.array([0, np.pi / 10]),
+            "psi": -np.pi / 4 + np.array([-np.pi / 4, np.pi / 4]),
         },
     )
 
@@ -45,15 +52,11 @@ def main() -> None:
                 table.add_column("Covariance")
 
                 for cluster in iteration.clusters:
-                    variances = array2string(cluster.variances, precision=2)
-                    means = array2string(cluster.means, precision=2)
+                    variances = np.array2string(cluster.variances, precision=2)
+                    means = np.array2string(cluster.means, precision=2)
                     table.add_row(means, variances)
 
                 console.print(table)
-
-
-
-
 
 
 if __name__ == "__main__":
