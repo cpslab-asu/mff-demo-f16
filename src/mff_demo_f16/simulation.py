@@ -11,7 +11,7 @@ import staliro as st
 
 from . import model, optimizer
 
-TIME_STEPS: typing.Final[frozenset[float]] = frozenset({1/30, 1/40, 1/50, 1/60})
+TIME_STEPS: typing.Final[frozenset[float]] = frozenset({1 / 30, 1 / 40, 1 / 50, 1 / 60})
 
 
 @attrs.frozen(hash=True)
@@ -90,15 +90,15 @@ def run(cfg: Configuration, system: dict[str, float]) -> pd.DataFrame:
         x0={
             "air_speed": system["vt"],
             "angle_attack": np.deg2rad(2.1215),  # Trim Angle of Attack (rad)
-            "angle_sideslip": 0.,
+            "angle_sideslip": 0.0,
             "angle_roll": system["phi"],
             "angle_pitch": system["theta"],
             "angle_yaw": system["psi"],
-            "rate_roll": 0.,
-            "rate_pitch": 0.,
-            "rate_yaw": 0.,
-            "position_north": 0.,
-            "position_east": 0.,
+            "rate_roll": 0.0,
+            "rate_pitch": 0.0,
+            "rate_yaw": 0.0,
+            "position_north": 0.0,
+            "position_east": 0.0,
             "position_altitude": system["alt"],
             "power": 9,  # engine power level (0-10)
         },
