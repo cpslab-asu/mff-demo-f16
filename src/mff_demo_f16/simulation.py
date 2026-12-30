@@ -1,6 +1,7 @@
 import collections.abc
 import inspect
 import itertools
+import logging
 import typing
 
 import attrs
@@ -15,6 +16,7 @@ from . import model, optimizer
 
 TIME_STEPS: typing.Final[frozenset[float]] = frozenset({1 / 30, 1 / 40, 1 / 50, 1 / 60})
 
+_logger = logging.getLogger("mff.f16.simulation")
 
 
 class SystemDict(typing_extensions.TypedDict, closed=True):
