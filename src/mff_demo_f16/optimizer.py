@@ -19,7 +19,7 @@ from sympy.sets import FiniteSet
 type Rng = rand.Generator
 type Allocation = Literal["uniform", "linear", "geometric"]
 
-_logger = getLogger(__name__)
+_logger = getLogger("mff.f16.optimizer")
 
 
 class Task(Protocol):
@@ -74,21 +74,9 @@ class Centroid:
         return cls(means, variances)
 
 
-@define()
-class Iteration[T]:
-    samples: list[Sample[T]] = field(converter=list)
-    costs: list[float] = field(converter=list)
-    clusters: list[Centroid] = field(converter=list)
-
-
-@define()
-class Result[T]:
-    iterations: list[Iteration[T]] = field()
-
-
-def cluster(rng: Rng, samples: Iterable[Sample[Any]], *, max_clusters: int = 10) -> list[Centroid]:
-    samples = list(samples)
-    max_clusters = min(len(samples) - 1, max_clusters)  # Ensure that number of clusters < number of samples
+def cluster(rng: Rng, samples: list[Sample[Any]], *, max_clusters: int = 10) -> list[Centroid]:
+    # Ensure that number of clusters < number of samples
+    max_clusters = min(len(samples) - 1, max_clusters)
 
     if len(samples) == 0:
         return []
@@ -149,7 +137,7 @@ def _allocate_linear(budget: int, groups: int) -> list[int]:
 def _solve_ratio(budget: int, groups: int) -> float:
     r = Symbol("r")
     m = groups + 1
-    eq = Eq((r - r ** m) / (1 - r), budget)  # pyrefly: ignore[unsupported-operation]
+    eq = Eq((r - r**m) / (1 - r), budget)  # pyrefly: ignore[unsupported-operation]
     solution_set = cast(FiniteSet, solveset(eq, r))
     solutions = cast(list[Expr], list(solution_set))
 
@@ -167,7 +155,7 @@ def _solve_ratio(budget: int, groups: int) -> float:
 
 def _allocate_geometric(budget: int, groups: int) -> list[int]:
     ratio = _solve_ratio(budget, groups)
-    return [floor(ratio**(groups - i)) for i in range(groups)]
+    return [floor(ratio ** (groups - i)) for i in range(groups)]
 
 
 def allocate_budget(budget: int, groups: int, method: Allocation) -> list[int]:
@@ -180,6 +168,49 @@ def allocate_budget(budget: int, groups: int, method: Allocation) -> list[int]:
             return _allocate_geometric(budget, groups)
         case _:
             raise ValueError(f"Unknown allocation method {method}")
+
+
+type _Samples[T] = Iterable[Sample[T]]
+type _Costs = Iterable[float]
+type _Clusters = Iterable[Centroid]
+
+
+@define()
+class Iteration[T]:
+    task: T
+    samples: NDArray[float64] = field()
+    costs: NDArray[float64] = field()
+    clusters: list[Centroid] = field(converter=list)
+
+    def __attrs_post_init__(self) -> None:
+        assert self.samples.ndim == 2
+        assert self.costs.ndim == 1
+        assert self.costs.shape[0] == self.samples.shape[0]
+
+    @property
+    def falsification_rate(self) -> float:
+        return (self.costs[self.costs < 0].size) / self.costs.size
+
+    @classmethod
+    def from_data(cls, samples: _Samples[T], costs: _Costs, clusters: _Clusters) -> Self:
+        samples = list(samples)
+        task = samples[0].task
+
+        for sample in samples[1:]:
+            if sample.task != task:
+                raise ValueError(f"Sample evaluated with Task {sample.task}, expected Task {task}")
+
+        return cls(
+            task=task,
+            samples=array([sample.values for sample in samples], dtype=float64),
+            costs=array(costs, dtype=float64),
+            clusters=list(clusters),
+        )
+
+
+@define()
+class Result[T]:
+    iterations: list[Iteration[T]] = field()
 
 
 class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
@@ -201,40 +232,62 @@ class Optimizer[T: Task](optimizers.Optimizer[float, Result[T], Sample[T]]):
         # 1 fewer tasks since the lowest-fidelity task is used for initial sampling
         self.budgets = allocate_budget(budget, len(self.tasks) - 1, budget_allocation)
 
-        _logger.info("Initialized optimizer with %d tasks", len(self.tasks))
-        _logger.info(
-            "Task sample budgets: [%d, %s]", n_initial, ", ".join(str(b) for b in self.budgets)
-        )
-
     @override
     def optimize(self, func: ObjFunc[T], params: optimizers.Optimizer.Params) -> Result[T]:
+        _logger.info("Beginning optimization with %d tasks", len(self.tasks))
+        _logger.info(
+            "Task budgets: [%d,%s]", self.n_initial, ",".join(str(b) for b in self.budgets)
+        )
+
+        # Seed RNG for repeatability
         rng = rand.default_rng(params.seed)
+        # Order tasks by fidelity. The expectation is that if T1 is < T2 then T1 is lower fidelity
         ordered_tasks = sorted(self.tasks)
+        # Extract the lowest fidelity task fr
         task = ordered_tasks.pop(0)  # Lowest fidelity task
+        # Perform initial space-filling sampling
         values = uniform(rng, params.input_bounds, n=self.n_initial)
+        # Tag samples with task for evaluation
         samples = [Sample.uniform(row, task) for row in values]
+        # Evaluate samples into robustness values
         costs = func.eval_samples(samples)
-        falsifications = (s for s, c in zip(samples, costs, strict=True) if c < 0)
+        # Extract falsifications from set of evaluations
+        falsifications = [s for s, c in zip(samples, costs, strict=True) if c < 0]
+        # Determine falsification regions using K-Means clustering
         centroids = cluster(rng, falsifications, max_clusters=self.max_clusters)
-        iters = [Iteration(samples, costs, centroids)]
+        # Create initial iteration
+        iters = [Iteration.from_data(samples, costs, centroids)]
 
         for task_budget, task in zip(self.budgets, ordered_tasks, strict=True):
+            # Extract previous iteration
             prev = iters[-1]
+
+            # Allocate exploitation budget. If no falsifications were found, then the previous
+            # iteration will contain no clusters.
             normal_budget = ceil(task_budget * self.sample_ratio) if len(prev.clusters) > 0 else 0
+            # Generate exploitation samples by sampling clusters using multivariate Gaussian
             samples_normal = [
                 Sample.normal(s, task) for s in normal(rng, prev.clusters, n=normal_budget)
             ]
 
+            # Allocate exploration budget. If no falsifications were found in the previous
+            # iteration, then all the budget for this iteration is allocated to exploration.
             uniform_budget = task_budget - normal_budget
+            # Generate exploration samples through space-filling sampling
             samples_uniform = [
                 Sample.uniform(s, task) for s in uniform(rng, params.input_bounds, n=uniform_budget)
             ]
 
+            # Combine samples
             samples = [*samples_uniform, *samples_normal]
+            # Evaluate samples into robustness values
             costs = func.eval_samples(samples)
-            falsifications = (s for s, c in zip(samples, costs, strict=True) if c < 0)
+            # Extract falsifications from evaluated samples
+            falsifications = [s for s, c in zip(samples, costs, strict=True) if c < 0]
+            # Compute new falsification regions using K-Means clustering
             centroids = cluster(rng, falsifications, max_clusters=self.max_clusters)
 
-            iters.append(Iteration(samples, costs, centroids))
+            # Insert iteration into result data
+            iters.append(Iteration.from_data(samples, costs, centroids))
 
         return Result(iters)
