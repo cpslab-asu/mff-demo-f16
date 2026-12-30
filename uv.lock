@@ -432,11 +432,11 @@ name = "mff-demo-f16"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "aerobench" },
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "psy-taliro" },
+    { name = "pyf16" },
     { name = "rich" },
     { name = "scikit-learn" },
     { name = "sympy" },
@@ -449,11 +449,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aerobench", git = "https://github.com/cpslab-asu/aerobenchvvpython" },
     { name = "matplotlib", specifier = ">=3.11" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = ">=3.0" },
     { name = "psy-taliro", specifier = ">=3.2" },
+    { name = "pyf16", git = "https://github.com/qthibeault/pyf16" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
     { name = "sympy", specifier = ">=1.14.0" },
@@ -842,6 +842,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6c/9a/a15e7e41ecf206b31943d92c80e9d49a74a1218cd09cba2194a55ced50f6/pybanquo-0.1.1-cp315-cp315-manylinux_2_5_i686.manylinux1_i686.whl", hash = "sha256:4bec3b423d3363ff5dc56362110e437bdbfaac2d75a96603053d4e2f041d04ef", size = 552210, upload-time = "2026-07-17T21:42:35.615Z" },
     { url = "https://files.pythonhosted.org/packages/d9/c0/ef10b0549ae768ff93d0e9335401072e6fb2559dba0493d643a5890cb6c3/pybanquo-0.1.1-cp315-cp315t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:afa9481bb438a1fcdf98d65d202f8b7af7e0203bb46ba5b829c6736fa6e73d04", size = 503369, upload-time = "2026-07-17T21:42:48.778Z" },
     { url = "https://files.pythonhosted.org/packages/f9/07/cea8ab15384d87ce7d31a7e60690d0038f84cf6adc512cfede8b195eab58/pybanquo-0.1.1-cp315-cp315t-manylinux_2_5_i686.manylinux1_i686.whl", hash = "sha256:6f92adbfae9f3cb187d25418c4f3c3ae11d79449515e046b95f1f77bfcf20dd8", size = 554922, upload-time = "2026-07-17T21:42:36.828Z" },
+]
+
+[[package]]
+name = "pyf16"
+version = "0.1.2"
+source = { git = "https://github.com/qthibeault/pyf16#6bea910ac4b317046a0b5a03b266029ac9975fae" }
+dependencies = [
+    { name = "aerobench" },
+    { name = "attrs" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "typing-extensions" },
 ]
 
 [[package]]

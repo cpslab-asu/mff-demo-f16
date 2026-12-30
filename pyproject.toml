@@ -12,7 +12,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "aerobench",
+    "pyf16",
     "numpy>=2.0",
     "matplotlib>=3.11",
     "pandas>=3.0",
@@ -31,7 +31,7 @@ dev = [
 mff-demo-f16 = "mff_demo_f16.__main__:main"
 
 [tool.uv.sources]
-aerobench = { git = "https://github.com/cpslab-asu/aerobenchvvpython" }
+pyf16 = { git = "https://github.com/qthibeault/pyf16" }
 
 [tool.pyrefly]
 preset = "strict"
@@ -47,8 +47,8 @@ possibly-unresolved-reference = "warn"
 unsound-return = "error"
 
 [tool.ruff.lint]
-extend-select = ["ANN", "PYI"]
 preview = true
+extend-select = ["ANN", "PYI"]
 
 [tool.ruff.lint.flake8-annotations]
 mypy-init-return = true
