@@ -31,15 +31,17 @@ class Configuration(model.Task, optimizer.Task):
 
     sys: sim.ExtendedSimulator = attrs.field()
 
-    def __lt__(self, other: object, /) -> bool:
+    def __lt__(self, other: object) -> bool:
         if not isinstance(other, Configuration):
             return NotImplemented
 
-        return all([
-            self.time_step > other.time_step,
-            self.dynamics < other.dynamics,
-            self.integrator < other.integrator,
-        ])
+        if self.sys.step_size != other.sys.step_size:
+            return self.sys.step_size > other.sys.step_size
+
+        if self.sys.dynamics != other.sys.dynamics:
+            return self.sys.dynamics < other.sys.dynamics
+
+        return self.sys.integrator < other.sys.integrator
 
     def simulate(self, sys: dict[str, float], sim: dict[str, float]) -> st.Trace[dict[str, float]]:
         """Run a F16 GCAS simulation with this configuration.
